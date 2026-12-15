@@ -2,8 +2,9 @@
 //! screenshot of an error message.
 //!
 //! A background thread reads every image in `assets/` it hasn't read yet
-//! through the OCR engine built into Windows (offline — nothing leaves the
-//! PC), one at a time, and keeps the results in `%APPDATA%\Rmemo\ocr.json`
+//! through the OCR engine built into the OS — Windows.Media.Ocr, or Vision
+//! on macOS (offline — nothing leaves the PC), one at a time, and keeps the
+//! results in `ocr.json` in the data folder
 //! keyed by file name and size (images are never edited in place; a new
 //! paste is a new file). The search then also looks in the text of the
 //! images each note mentions.
@@ -209,7 +210,94 @@ mod engine {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: the Vision framework's text recognition — offline, built in.
+/// Japanese needs macOS 13 or later; on older systems only the languages
+/// it has are asked for (English at least).
+#[cfg(target_os = "macos")]
+mod engine {
+    use objc2::rc::autoreleasepool;
+    use objc2::AllocAnyThread;
+    use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
+    use objc2_vision::{
+        VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
+    };
+    use std::path::Path;
+
+    /// Asked for in this order; Vision tries them in order of preference.
+    const LANGS: &[&str] = &["ja-JP", "en-US"];
+
+    pub struct Engine {
+        langs: Vec<String>,
+    }
+
+    impl Engine {
+        /// `None` when Vision offers none of the languages read.
+        pub fn new() -> Option<Self> {
+            let langs = autoreleasepool(|_| {
+                let request = VNRecognizeTextRequest::new();
+                request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+                // SAFETY: plain query on a freshly made request.
+                let supported = unsafe { request.supportedRecognitionLanguagesAndReturnError() };
+                match supported {
+                    Ok(list) => {
+                        let have: Vec<String> = list.iter().map(|s| s.to_string()).collect();
+                        LANGS.iter().filter(|l| have.iter().any(|h| h == *l)).map(|l| l.to_string()).collect()
+                    }
+                    // Too old to say (macOS 10.15/11): English is always there.
+                    Err(_) => vec!["en-US".to_string()],
+                }
+            });
+            if langs.is_empty() {
+                None
+            } else {
+                Some(Self { langs })
+            }
+        }
+
+        pub fn read(&mut self, path: &Path) -> Result<String, String> {
+            // Decoded here rather than by Vision (ImageIO), so every format
+            // the app saves reads the same on every macOS version; handed
+            // over as PNG bytes.
+            let img = image::open(path).map_err(|e| e.to_string())?;
+            let mut png = Vec::new();
+            img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
+            drop(img);
+
+            autoreleasepool(|_| {
+                let request = VNRecognizeTextRequest::new();
+                request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+                request.setUsesLanguageCorrection(true);
+                let langs: Vec<_> = self.langs.iter().map(|l| NSString::from_str(l)).collect();
+                request.setRecognitionLanguages(&NSArray::from_retained_slice(&langs));
+
+                let data = NSData::with_bytes(&png);
+                let handler = VNImageRequestHandler::initWithData_options(
+                    VNImageRequestHandler::alloc(),
+                    &data,
+                    &NSDictionary::new(),
+                );
+                let as_request: &VNRequest = &request;
+                handler
+                    .performRequests_error(&NSArray::from_slice(&[as_request]))
+                    .map_err(|e| e.localizedDescription().to_string())?;
+
+                // One observation per line, in reading order.
+                let lines: Vec<String> = request
+                    .results()
+                    .map(|obs| {
+                        obs.iter()
+                            .filter_map(|o| o.topCandidates(1).firstObject().map(|t| t.string().to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Ok(super::tidy_spaces(&lines.join("\n")))
+            })
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod engine {
     pub struct Engine;
     impl Engine {
@@ -217,7 +305,7 @@ mod engine {
             None
         }
         pub fn read(&mut self, _path: &std::path::Path) -> Result<String, String> {
-            Err("OCR is Windows-only".into())
+            Err("OCR is Windows / macOS only".into())
         }
     }
 }
@@ -226,7 +314,7 @@ mod engine {
 mod tests {
     use super::*;
 
-    /// Runs the real Windows OCR engine, so opt-in: `cargo test -- --ignored`.
+    /// Runs the real OS OCR engine, so opt-in: `cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn reads_the_text_in_a_real_screenshot() {

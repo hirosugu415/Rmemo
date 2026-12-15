@@ -19,7 +19,10 @@ export function resolveImageSrc(src: string): string | null {
   const m = /^(?:\.\.\/|\.\/)?assets\/(.+)$/.exec(s);
   if (!m || !notesDir) return null;
   try {
-    return convertFileSrc(`${notesDir}\\assets\\${decodeURIComponent(m[1])}`);
+    // Windows paths use `\`, macOS / Linux paths `/`: follow the notes folder's own.
+    const sep = notesDir.includes("\\") ? "\\" : "/";
+    const name = decodeURIComponent(m[1]).replace(/\//g, sep);
+    return convertFileSrc(`${notesDir}${sep}assets${sep}${name}`);
   } catch {
     return null;
   }

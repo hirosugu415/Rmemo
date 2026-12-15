@@ -125,6 +125,25 @@ describe("toggleInline", () => {
     toggleInline(v, "code");
     expect(text(v)).toBe("run `npm install` now");
   });
+
+  it("leaves bold's hidden closing `**` out of a code selection", () => {
+    // "f**dgfd**": selecting "gfd" to the line end also takes the hidden "**".
+    const v = fromState("f**dgfd**", EditorSelection.single(4, 9));
+    toggleInline(v, "code");
+    expect(text(v)).toBe("f**d`gfd`**");
+  });
+
+  it("puts code inside bold when exactly the bold span is selected", () => {
+    const v = fromState("f**dgfd**", EditorSelection.single(1, 9));
+    toggleInline(v, "code");
+    expect(text(v)).toBe("f**`dgfd`**");
+  });
+
+  it("leaves a hidden opening `**` out too", () => {
+    const v = fromState("**abc** d", EditorSelection.single(0, 4));
+    toggleInline(v, "code");
+    expect(text(v)).toBe("**`ab`c** d");
+  });
 });
 
 describe("headings", () => {

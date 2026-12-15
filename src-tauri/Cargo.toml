@@ -62,6 +62,12 @@ windows = { version = "0.61", features = [
 # Deleted notes go to the Trash on macOS (Windows uses SHFileOperationW).
 [target.'cfg(not(windows))'.dependencies]
 trash = "5"
+# Image text on macOS: the Vision framework's text recognition (offline,
+# built into macOS 10.15+; Japanese from macOS 13). Windows uses Media.Ocr.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSString", "NSValue"] }
+objc2-vision = { version = "0.3", features = ["VNRequest", "VNRecognizeTextRequest", "VNRequestHandler", "VNObservation", "VNTypes"] }
 
 [profile.release]
 opt-level = 3

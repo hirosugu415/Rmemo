@@ -994,6 +994,50 @@ const INLINE_KINDS = {
 } as const;
 export type InlineKind = keyof typeof INLINE_KINDS;
 
+/** The hidden `**` / `*` / `~~` / `` ` `` of other formatting at the edges
+ *  of a selection are easy to select by accident (they take no space on
+ *  screen). Wrapping them would split that formatting — `f**d`gfd**`` — or,
+ *  for code, show them as literal characters. So shrink [from, to] to leave
+ *  them out: a closing mark at the end, an opening mark at the start, or
+ *  both when the selection is exactly one formatted span. */
+function outsideOtherMarks(state: EditorState, own: string, from: number, to: number) {
+  for (let changed = true; changed && to > from; ) {
+    changed = false;
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (c) => {
+        if (changed) return false;
+        const markName = OTHER_MARKS[c.name];
+        if (!markName || c.name === own) return;
+        const m = c.node.getChildren(markName);
+        if (m.length < 2) return;
+        const open = m[0];
+        const close = m[m.length - 1];
+        let a = from;
+        let b = to;
+        if (a >= open.from && a < open.to) a = open.to;
+        if (b > close.from && b <= close.to) b = close.from;
+        // Only trim when the selection stays within the span's content; a
+        // selection crossing the span's edge is left as the user made it.
+        if ((a !== from || b !== to) && a >= open.to && b <= close.from) {
+          from = a;
+          to = b;
+          changed = true;
+          return false;
+        }
+      },
+    });
+  }
+  return { from, to };
+}
+const OTHER_MARKS: Record<string, string> = {
+  StrongEmphasis: "EmphasisMark",
+  Emphasis: "EmphasisMark",
+  Strikethrough: "StrikethroughMark",
+  InlineCode: "CodeMark",
+};
+
 /**
  * Ctrl+B / Ctrl+I: Word-like toggle of bold / italic.
  * - Caret only: inside bold → un-bold it; otherwise insert an empty `****`
@@ -1038,7 +1082,10 @@ export function toggleInline(view: EditorView, kind: InlineKind): boolean {
       const text = state.sliceDoc(a, b);
       a += text.length - text.trimStart().length;
       b -= text.length - text.trimEnd().length;
-      if (b > a) segments.push({ from: a, to: b });
+      if (b > a) {
+        const s = outsideOtherMarks(state, nodeName, a, b);
+        if (s.to > s.from) segments.push(s);
+      }
     }
     if (segments.length === 0) return { range };
 
