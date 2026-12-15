@@ -28,7 +28,7 @@ import {
   outlineOf,
 } from "../markdown";
 import TableOfContents from "./TableOfContents";
-import { type ActionId, actionFor, formatCombo, type Keymap, withKey } from "../keybindings";
+import { type ActionId, actionFor, formatCombo, keyText, type Keymap, primaryKey, withKey } from "../keybindings";
 
 /** What App can ask of the editor without reaching into its DOM. */
 export interface ComposeHandle {
@@ -236,7 +236,7 @@ const HINT: [ActionId, string][] = [
 function hint(keymap: Keymap): string {
   return HINT.filter(([id]) => keymap[id])
     .map(([id, label]) => `${formatCombo(keymap[id])} ${label}`)
-    .concat(["Alt+クリック 複数カーソル", "Ctrl+クリック リンク/タグ"])
+    .concat([keyText("Alt+クリック 複数カーソル"), keyText("Ctrl+クリック リンク/タグ")])
     .join(" ・ ");
 }
 
@@ -492,7 +492,7 @@ export default function ComposeBox({
     viewRef.current?.focus();
   };
 
-  type KeyLike = Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "code" | "preventDefault">;
+  type KeyLike = Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "code" | "preventDefault">;
 
   // Ctrl+F/Ctrl+H are handled identically from the editor and from inside
   // the find/replace inputs themselves — without this, a second Ctrl+F press
@@ -1138,7 +1138,7 @@ export default function ComposeBox({
                   }
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    if (e.ctrlKey) replaceAll();
+                    if (primaryKey(e)) replaceAll();
                     else replaceCurrent();
                   }
                 }}

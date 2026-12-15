@@ -18,6 +18,7 @@ import {
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import { imageFiles, saveImage } from "../images";
 import { platform } from "../platform";
+import { primaryKey } from "../keybindings";
 import {
   codeMask,
   findTags,
@@ -743,7 +744,7 @@ export function livePreview(handlers: () => LivePreviewHandlers) {
         }
       }
       // Ctrl held → links/tags look clickable (pointer + underline).
-      onKey = (e: KeyboardEvent) => this.setCtrl(e.ctrlKey);
+      onKey = (e: KeyboardEvent) => this.setCtrl(primaryKey(e));
       onBlur = () => this.setCtrl(false);
       setCtrl(on: boolean) {
         if (on === this.ctrlHeld) return;
@@ -793,7 +794,7 @@ export function livePreview(handlers: () => LivePreviewHandlers) {
     },
     // A plain click places the caret in a link, then offers to edit it.
     click(e, view) {
-      if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || view.state.readOnly) return false;
+      if (e.button !== 0 || primaryKey(e) || e.shiftKey || e.altKey || view.state.readOnly) return false;
       if ((e.target as HTMLElement | null)?.closest("[data-url]") && view.state.selection.main.empty) {
         handlers().onLinkClick?.();
       }
@@ -825,7 +826,7 @@ export function livePreview(handlers: () => LivePreviewHandlers) {
       // URLs and #tags sit in ordinary text, where a plain click places the
       // caret — so in the editor they follow on Ctrl+click. Read-only views
       // have no caret: a plain click (tap) follows.
-      if (!e.ctrlKey && !view.state.readOnly) return false;
+      if (!primaryKey(e) && !view.state.readOnly) return false;
       const link = target?.closest<HTMLElement>("[data-url]");
       if (link?.dataset.url) {
         e.preventDefault();

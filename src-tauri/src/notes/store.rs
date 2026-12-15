@@ -216,9 +216,20 @@ pub(crate) fn move_to_recycle_bin(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+/// The Trash, through NSFileManager — the `trash` crate's default asks
+/// Finder over AppleScript, which plays a sound and needs an automation
+/// permission prompt.
+#[cfg(target_os = "macos")]
 pub(crate) fn move_to_recycle_bin(path: &Path) -> std::io::Result<()> {
-    std::fs::remove_file(path)
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+    let mut ctx = trash::TrashContext::default();
+    ctx.set_delete_method(DeleteMethod::NsFileManager);
+    ctx.delete(path).map_err(std::io::Error::other)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn move_to_recycle_bin(path: &Path) -> std::io::Result<()> {
+    trash::delete(path).map_err(std::io::Error::other)
 }
 
 #[cfg(test)]

@@ -25,12 +25,10 @@ pub const API_VERSION: u32 = 1;
 /// Identifies this app in `%APPDATA%\R\services\<name>.json` and `/v1/health`.
 pub const SERVICE_NAME: &str = "rmemo";
 
-/// `%APPDATA%\R` — the one directory every app in the suite agrees on.
+/// `%APPDATA%\R` (`~/Library/Application Support/R` on macOS) — the one
+/// directory every app in the suite agrees on.
 fn r_dir() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("R")
+    crate::config::app_data_base().join("R")
 }
 
 fn now_unix() -> u64 {

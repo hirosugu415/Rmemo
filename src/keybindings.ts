@@ -8,7 +8,23 @@
  * what the layout makes of a key with Ctrl/Shift held (on JIS, Shift turns
  * `:` into `*`). The same string is also a valid Tauri accelerator, so the
  * global hotkey uses this format too.
+ *
+ * `Ctrl` means the platform's main modifier: ⌘ on macOS, where the physical
+ * Control key is left to the system's own text keys (⌃A / ⌃E / ⌃K…). The
+ * backend turns it into `Cmd` for the global hotkey.
  */
+
+/** Running on macOS (WKWebView reports `MacIntel` even on Apple silicon). */
+export const isMac: boolean =
+  typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
+
+/** The main modifier is held: ⌘ on macOS, Ctrl elsewhere. */
+export function primaryKey(e: { ctrlKey: boolean; metaKey?: boolean }): boolean {
+  return isMac ? !!e.metaKey : e.ctrlKey;
+}
+
+/** Mirrors `config::DEFAULT_HOTKEY`. */
+export const DEFAULT_HOTKEY = isMac ? "Ctrl+Alt+N" : "Ctrl+N";
 
 export type ActionId =
   | "toggleSearch"
@@ -140,13 +156,17 @@ function keyToken(code: string): string {
   return code;
 }
 
-/** The combo a key press makes, or null for a bare modifier. */
-export function comboFromEvent(
-  e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "code">,
-): string | null {
+/** The modifier state and physical key of a key press. `metaKey` is ⌘ —
+ *  only read on macOS. */
+type KeyPress = Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "code"> & { metaKey?: boolean };
+
+/** The combo a key press makes, or null for a bare modifier — and, on macOS,
+ *  for anything with Control held, which belongs to the system. */
+export function comboFromEvent(e: KeyPress): string | null {
   if (!e.code || MODIFIER_CODES.has(e.code)) return null;
+  if (isMac && e.ctrlKey) return null;
   const parts: string[] = [];
-  if (e.ctrlKey) parts.push("Ctrl");
+  if (primaryKey(e)) parts.push("Ctrl");
   if (e.altKey) parts.push("Alt");
   if (e.shiftKey) parts.push("Shift");
   parts.push(keyToken(e.code));
@@ -183,13 +203,13 @@ export function normalizeCombo(raw: string): string | null {
   return [ctrl && "Ctrl", alt && "Alt", shift && "Shift", token].filter(Boolean).join("+");
 }
 
-export function matches(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "code">, combo: string | null): boolean {
+export function matches(e: KeyPress, combo: string | null): boolean {
   return combo !== null && comboFromEvent(e) === combo;
 }
 
 /** Which action, if any, this key press is bound to. */
 export function actionFor(
-  e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "code">,
+  e: KeyPress,
   keymap: Keymap,
 ): ActionId | null {
   const combo = comboFromEvent(e);
@@ -214,12 +234,26 @@ function keyLabel(token: string): string {
   return KEY_LABELS[token] ?? token;
 }
 
-/** `Ctrl+Quote` → `Ctrl+:` for showing to people. */
+/** macOS writes modifiers as symbols, in this order, with no `+`. */
+const MAC_MODIFIERS: Record<string, string> = { Alt: "⌥", Shift: "⇧", Ctrl: "⌘" };
+
+/** `Ctrl+Quote` → `Ctrl+:` (`⌘:` on macOS) for showing to people. */
 export function formatCombo(combo: string | null): string {
   if (!combo) return "なし";
   const parts = combo.split("+");
   const key = parts.pop() ?? "";
+  if (isMac) {
+    const mods = Object.keys(MAC_MODIFIERS).filter((m) => parts.includes(m));
+    return mods.map((m) => MAC_MODIFIERS[m]).join("") + keyLabel(key);
+  }
   return [...parts, keyLabel(key)].join("+");
+}
+
+/** Key names inside free text (`Ctrl+クリック`, `Shift+Alt+↑`) as macOS
+ *  writes them (`⌘クリック`, `⇧⌥↑`); unchanged elsewhere. */
+export function keyText(text: string): string {
+  if (!isMac) return text;
+  return text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/\bCtrl\b/g, "⌘").replace(/\bAlt\b/g, "⌥");
 }
 
 /** `label (Ctrl+K)` for a tooltip, or just the label when unbound. */

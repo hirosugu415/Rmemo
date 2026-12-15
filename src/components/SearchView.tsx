@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { searchNeedles, searchTerms, type NoteSummary, type Status, type TagCount } from "../api";
 import NoteList from "./NoteList";
 import TagCloud from "./TagCloud";
-import { type Keymap, withKey } from "../keybindings";
+import { type Keymap, primaryKey, withKey } from "../keybindings";
 
 interface Props {
   notes: NoteSummary[];
@@ -90,14 +90,14 @@ export default function SearchView({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
 
-    if (e.ctrlKey && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+    if (primaryKey(e) && !e.shiftKey && (e.key === "f" || e.key === "F")) {
       e.preventDefault();
       inputRef.current?.focus();
       inputRef.current?.select();
       return;
     }
 
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyL") {
+    if (primaryKey(e) && !e.shiftKey && !e.altKey && e.code === "KeyL") {
       e.preventDefault();
       const note = notes[selectedIndex];
       if (note) onToggleStatus(note);

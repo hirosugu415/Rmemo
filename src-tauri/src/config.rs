@@ -71,9 +71,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             notes_dir: default_notes_dir(),
-            // Ctrl+N: unclaimed by Windows and distinct from Rclip's
-            // Ctrl+Shift+V / Rfinder's Ctrl+Shift+Space.
-            hotkey: "Ctrl+N".into(),
+            hotkey: DEFAULT_HOTKEY.into(),
             hide_on_blur: true,
             expiry_days: 14,
             last_status: Status::Keep,
@@ -89,20 +87,40 @@ impl Default for Settings {
     }
 }
 
-/// `%USERPROFILE%\Documents\Rmemo` — not `%APPDATA%`, so the folder is where
-/// a user browsing in Explorer would actually look for their notes.
+/// The global hotkey out of the box. Ctrl+N on Windows: unclaimed by Windows
+/// and distinct from Rclip's Ctrl+Shift+V / Rfinder's Ctrl+Shift+Space. On
+/// macOS "Ctrl" means ⌘ (see `lib::os_accelerator`), and ⌘N is every app's
+/// "New", so it is ⌘⌥N there. Mirrored by `DEFAULT_HOTKEY` in the frontend.
+pub const DEFAULT_HOTKEY: &str = if cfg!(target_os = "macos") { "Ctrl+Alt+N" } else { "Ctrl+N" };
+
+fn home_dir() -> PathBuf {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+}
+
+/// `%USERPROFILE%\Documents\Rmemo` (`~/Documents/Rmemo` on macOS) — not the
+/// app data folder, so the folder is where a user browsing in Explorer or
+/// Finder would actually look for their notes.
 pub fn default_notes_dir() -> PathBuf {
-    let home = std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    home.join("Documents").join("Rmemo")
+    home_dir().join("Documents").join("Rmemo")
+}
+
+/// Where apps keep their own files: `%APPDATA%` on Windows,
+/// `~/Library/Application Support` on macOS.
+pub fn app_data_base() -> PathBuf {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+    } else if cfg!(target_os = "macos") {
+        home_dir().join("Library").join("Application Support")
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".config"))
+    }
 }
 
 pub fn data_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("Rmemo")
+    app_data_base().join("Rmemo")
 }
 
 pub fn config_path() -> PathBuf {

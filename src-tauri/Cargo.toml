@@ -14,7 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+tauri = { version = "2", features = ["tray-icon", "protocol-asset", "macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-global-shortcut = "2.3.2"
@@ -29,6 +29,13 @@ parking_lot = "0.12.5"
 notify-debouncer-full = "0.7.0"
 tiny_http = "0.12"
 chrono = { version = "0.4", features = ["clock"] }
+# Decodes pasted images for OCR — in-process, since Windows only reads WebP
+# (what screenshots are saved as) with an optional codec installed.
+image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg", "gif"] }
+
+# Windows-only APIs: the OCR engine, the MSIX startup task, the recycle bin,
+# focus tracking. Everything that uses them is behind `#[cfg(windows)]`.
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
@@ -52,9 +59,9 @@ windows = { version = "0.61", features = [
     "Security_Cryptography",
     "Storage_Streams",
 ] }
-# Decodes pasted images for OCR — in-process, since Windows only reads WebP
-# (what screenshots are saved as) with an optional codec installed.
-image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg", "gif"] }
+# Deleted notes go to the Trash on macOS (Windows uses SHFileOperationW).
+[target.'cfg(not(windows))'.dependencies]
+trash = "5"
 
 [profile.release]
 opt-level = 3
@@ -63,6 +70,6 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-[dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 # Process memory, for the OCR memory measurement test only.
 windows-sys = { version = "0.61.2", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }

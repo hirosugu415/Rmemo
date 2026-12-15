@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import MarkdownView from "./MarkdownView";
 import { platform } from "../platform";
+import { keyText } from "../keybindings";
 
 /** The web guide's chapter on the editor — every feature, with the screens
  *  around it (search, Scratch, settings, sync) that this page leaves out. */
@@ -172,11 +173,11 @@ export default function Tutorial({ onClose }: Props) {
                       {it.keys && it.keys.length > 0 && (
                         <div className="tutorial-keys">
                           {it.keys.map((k) => (
-                            <kbd key={k}>{k}</kbd>
+                            <kbd key={k}>{keyText(k)}</kbd>
                           ))}
                         </div>
                       )}
-                      {it.note && <div className="tutorial-note">{it.note}</div>}
+                      {it.note && <div className="tutorial-note">{keyText(it.note)}</div>}
                     </div>
                   )}
                 </div>

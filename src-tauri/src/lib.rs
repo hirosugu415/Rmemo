@@ -2,6 +2,7 @@ pub mod api;
 pub mod commands;
 pub mod config;
 pub mod notes;
+#[cfg(windows)]
 pub mod packaged;
 pub mod state;
 pub mod watcher;
@@ -49,6 +50,10 @@ pub fn hide_window(app: &AppHandle) {
         let _ = window.hide();
         *app.state::<AppState>().hidden_at.lock() = Some(Instant::now());
     }
+    // Hiding the window alone leaves Rmemo the active app with nothing on
+    // screen; hiding the app hands the focus back to whatever was in front.
+    #[cfg(target_os = "macos")]
+    let _ = app.hide();
 }
 
 /// Records where the window is, so the next launch puts it back there.
@@ -144,6 +149,9 @@ pub fn show_window(app: &AppHandle) {
 }
 
 fn reveal(app: &AppHandle, window: &WebviewWindow) {
+    // Undoes `app.hide()` in `hide_window`.
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     let _ = window.show();
     let _ = window.set_focus();
     let _ = app.emit(FOCUS_COMPOSE, ());
@@ -183,13 +191,17 @@ fn prepare_main_window(app: &AppHandle, window: &WebviewWindow) {
         Err(_) => eprintln!("[focus] no window handle; hide-on-blur disabled"),
     }
     let handle = app.clone();
-    window.on_window_event(move |event| {
+    window.on_window_event(move |event| match event {
         // Closing must not tear the process down: the tray icon,
         // hotkey, and watcher all need the process to stay alive.
-        if let WindowEvent::CloseRequested { api, .. } = event {
+        WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             hide_window(&handle);
         }
+        // Reliable outside Windows (see `spawn_focus_watch`).
+        #[cfg(not(windows))]
+        WindowEvent::Focused(focused) => focus_changed(&handle, *focused),
+        _ => {}
     });
 }
 
@@ -234,6 +246,7 @@ pub(crate) fn sync_autostart(app: &AppHandle, wanted: bool) -> Result<(), String
     if cfg!(debug_assertions) {
         return Ok(());
     }
+    #[cfg(windows)]
     if packaged::is_packaged() {
         return packaged::set_startup_task(wanted);
     }
@@ -259,7 +272,20 @@ pub(crate) fn allow_assets(app: &AppHandle, settings: &Settings) {
     }
 }
 
+/// Combos are stored with `Ctrl` for the platform's main modifier — the
+/// frontend records ⌘ as `Ctrl` on macOS (see `comboFromEvent`), so notes
+/// folders and settings read the same everywhere. Tauri reads `Ctrl` as the
+/// Control key, so on macOS it becomes `Cmd` here.
+fn os_accelerator(combo: &str) -> String {
+    if cfg!(target_os = "macos") {
+        combo.split('+').map(|p| if p == "Ctrl" { "Cmd" } else { p }).collect::<Vec<_>>().join("+")
+    } else {
+        combo.to_string()
+    }
+}
+
 pub(crate) fn register_hotkey(app: &AppHandle, accelerator: &str) -> Result<(), String> {
+    let accelerator = &os_accelerator(accelerator);
     let shortcut: Shortcut = accelerator
         .parse()
         .map_err(|e| format!("{accelerator:?} is not a valid shortcut: {e:?}"))?;
@@ -306,25 +332,37 @@ fn spawn_focus_watch(app: AppHandle) {
                 continue;
             }
             was_focused = focused;
-
-            let state = app.state::<AppState>();
-            state.focused.store(focused, Ordering::Relaxed);
-
-            // Suppressed in debug builds, where opening devtools would
-            // otherwise hide the window being inspected.
-            if !focused
-                && !cfg!(debug_assertions)
-                && !state.dialog_open.load(Ordering::SeqCst)
-                && state.config.read().hide_on_blur
-            {
-                hide_window(&app);
-            }
+            focus_changed(&app, focused);
         }
     });
 }
 
+/// Elsewhere `WindowEvent::Focused` is trustworthy, and `prepare_main_window`
+/// feeds it to `focus_changed` directly.
 #[cfg(not(windows))]
 fn spawn_focus_watch(_app: AppHandle) {}
+
+/// Records whether the window has the focus, and hides it on losing it when
+/// the setting asks for that.
+fn focus_changed(app: &AppHandle, focused: bool) {
+    let state = app.state::<AppState>();
+    state.focused.store(focused, Ordering::Relaxed);
+
+    // Suppressed in debug builds, where opening devtools would otherwise
+    // hide the window being inspected. A window that is already hidden (its
+    // own hide is what took the focus away) is left alone.
+    let visible = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if !focused
+        && visible
+        && !cfg!(debug_assertions)
+        && !state.dialog_open.load(Ordering::SeqCst)
+        && state.config.read().hide_on_blur
+    {
+        hide_window(app);
+    }
+}
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
@@ -366,6 +404,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     if let Some(icon) = tray_icon().or_else(|| app.default_window_icon().cloned()) {
         builder = builder.icon(icon);
     }
+    // The menu bar draws a template image in its own colour (dark or light,
+    // dimmed when inactive) — see `tray_icon`.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.icon_as_template(true);
+    }
     builder.build(app)?;
     Ok(())
 }
@@ -381,17 +425,60 @@ fn tray_icon() -> Option<tauri::image::Image<'static>> {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
         GetSystemMetrics(SM_CXSMICON)
     };
+    // The menu bar is 22pt tall; the 32px artwork covers 2x displays and is
+    // scaled for 1x.
     #[cfg(not(windows))]
-    let size = 16;
+    let size = 32;
     let png: &[u8] = match size {
         ..=16 => include_bytes!("../icons/tray/16.png"),
         17..=20 => include_bytes!("../icons/tray/20.png"),
         21..=24 => include_bytes!("../icons/tray/24.png"),
         _ => include_bytes!("../icons/tray/32.png"),
     };
-    let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.into_rgba8();
+    #[allow(unused_mut)]
+    let mut rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.into_rgba8();
+    // A template image is read for its shape alone: black, with the alpha
+    // channel saying where.
+    #[cfg(target_os = "macos")]
+    for px in rgba.pixels_mut() {
+        px.0[0] = 0;
+        px.0[1] = 0;
+        px.0[2] = 0;
+    }
     let (width, height) = rgba.dimensions();
     Some(tauri::image::Image::new_owned(rgba.into_raw(), width, height))
+}
+
+/// The macOS menu bar menu. Never seen — Rmemo runs as an accessory app with
+/// no menu bar of its own — but its key equivalents are what make ⌘C / ⌘V /
+/// ⌘X / ⌘A reach the webview at all. Tauri's default menu would also bring
+/// ⌘H (Hide), ⌘W (Close) and Undo/Redo, which would beat Rmemo's own ⌘H
+/// (replace) and CodeMirror's history to the key, so it gets only these.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::Submenu;
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                "Rmemo",
+                true,
+                &[&PredefinedMenuItem::quit(app, Some("Rmemo を終了"))?],
+            )?,
+            &Submenu::with_items(
+                app,
+                "編集",
+                true,
+                &[
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?,
+        ],
+    )
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -401,7 +488,10 @@ pub fn run() {
     eprintln!("[boot] loaded {} notes from {:?}", notes.len(), cfg.notes_dir);
     let (ocr_wake, ocr_wakeups) = std::sync::mpsc::channel();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu);
+    builder
         // Must come first: this plugin only wins the race for the lock if it
         // is registered before anything else can start doing work.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -446,6 +536,9 @@ pub fn run() {
             commands::hide_window,
         ])
         .setup(|app| {
+            // A menu bar app: no Dock icon, no app menu, never in ⌘Tab.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
 
             let (hotkey, autostart) = {
@@ -479,8 +572,9 @@ pub fn run() {
                 eprintln!("[history] swept {} folders ({} removed) in {:?}", swept.folders, swept.removed_folders, t.elapsed());
             });
             api::spawn(handle.clone());
-            let at_sign_in = std::env::args().any(|arg| arg == MINIMIZED_FLAG)
-                || (packaged::is_packaged() && packaged::launched_by_startup_task());
+            let at_sign_in = std::env::args().any(|arg| arg == MINIMIZED_FLAG);
+            #[cfg(windows)]
+            let at_sign_in = at_sign_in || (packaged::is_packaged() && packaged::launched_by_startup_task());
             if !at_sign_in {
                 show_window(&handle);
             }

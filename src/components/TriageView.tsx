@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getNote, listNotes, type Note, type NoteSummary } from "../api";
 import MarkdownView from "./MarkdownView";
+import { isMac } from "../keybindings";
 
 type Verdict = "keep" | "trash" | "skip";
 type Scope = "expiring" | "all";
@@ -122,7 +123,7 @@ export default function TriageView({ onKeep, onUnkeep, onTrash, onOpen, onExit }
     if (busy || index === 0) return;
     const prev = verdicts[index - 1];
     if (prev?.verdict === "trash") {
-      setMessage("ゴミ箱に送ったメモはここでは戻せません（Windows のごみ箱から復元できます）");
+      setMessage(`ゴミ箱に送ったメモはここでは戻せません（${isMac ? "Finder のゴミ箱" : "Windows のごみ箱"}から復元できます）`);
       return;
     }
     setMessage(null);

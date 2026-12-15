@@ -11,7 +11,7 @@ import Tutorial from "./components/Tutorial";
 import HistoryView from "./components/HistoryView";
 import { checkForUpdate, installUpdate, UPDATE_CHECK_INTERVAL_MS, UPDATES_ENABLED } from "./updater";
 import { cleanupImages, setNotesDir } from "./images";
-import { actionFor, layoutReady, resolveKeymap } from "./keybindings";
+import { actionFor, isMac, layoutReady, primaryKey, resolveKeymap } from "./keybindings";
 import { applyPalette, followTheme } from "./theme";
 import { findMatches } from "./kana";
 import {
@@ -66,7 +66,7 @@ const ZOOM_STEP = 0.1;
  *  shifted character: on JIS, Ctrl++ is Ctrl+Shift+; and may arrive as `;`.
  *  (`;` is free here — the date lives on the `:` key.) */
 function zoomAction(e: KeyboardEvent): "in" | "out" | "reset" | null {
-  if (!e.ctrlKey || e.altKey) return null;
+  if (!primaryKey(e) || e.altKey) return null;
   if (["+", "=", ";"].includes(e.key) || ["Semicolon", "Equal", "NumpadAdd"].includes(e.code)) return "in";
   if (["-", "_"].includes(e.key) || ["Minus", "NumpadSubtract"].includes(e.code)) return "out";
   if (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0") return "reset";
@@ -89,7 +89,7 @@ function isBrowserShortcut(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
     return !t?.closest(TEXT_FIELD);
   }
-  if (!e.ctrlKey) return false;
+  if (!primaryKey(e)) return false;
   return ["r", "p", "f", "g", "h", "j", "u", "o", "s", "n"].includes(e.key.toLowerCase());
 }
 
@@ -773,7 +773,8 @@ export default function App() {
 
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      // A trackpad pinch arrives as Ctrl+wheel on macOS too.
+      if (!e.ctrlKey && !(isMac && e.metaKey)) return;
       e.preventDefault();
       if (e.deltaY !== 0) changeZoom(e.deltaY < 0 ? "in" : "out");
     };

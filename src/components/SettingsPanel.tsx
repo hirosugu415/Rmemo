@@ -15,9 +15,12 @@ import {
   type ActionId,
   actionFor,
   comboFromEvent,
+  DEFAULT_HOTKEY,
   defaultKeymap,
   formatCombo,
   isBindable,
+  isMac,
+  keyText,
   normalizeCombo,
   reservedFor,
   resolveKeymap,
@@ -42,9 +45,6 @@ type Tab = (typeof TABS)[number]["id"];
 
 /** Unknown ids (settings from before palettes) read as the default. */
 const paletteOf = (s: Settings) => (PALETTES.some((p) => p.id === s.palette) ? s.palette : DEFAULT_PALETTE);
-
-/** Mirrors `config::Settings::default().hotkey`. */
-const DEFAULT_HOTKEY = "Ctrl+N";
 
 export default function SettingsPanel({ settings, onClose, onSaved, onImported }: Props) {
   const [draft, setDraft] = useState<Settings>({ ...settings, keybindings: settings.keybindings ?? {} });
@@ -129,7 +129,7 @@ export default function SettingsPanel({ settings, onClose, onSaved, onImported }
             </label>
             <div className="settings-actions">
               <button type="button" onClick={() => openNotesFolder().catch((e) => setError(String(e)))}>
-                エクスプローラーで開く
+                {isMac ? "Finder で開く" : "エクスプローラーで開く"}
               </button>
             </div>
 
@@ -180,7 +180,7 @@ export default function SettingsPanel({ settings, onClose, onSaved, onImported }
                   </button>
                 ))}
               </div>
-              {!draft.theme && <small>選ぶまでは Windows の設定に合わせています。</small>}
+              {!draft.theme && <small>選ぶまでは {isMac ? "Mac" : "Windows"} の設定に合わせています。</small>}
             </div>
 
             <div className="settings-themes">
@@ -209,7 +209,7 @@ export default function SettingsPanel({ settings, onClose, onSaved, onImported }
             </div>
 
             <label className="settings-inline">
-              <span>Windows の起動時に自動で起動する</span>
+              <span>{isMac ? "Mac にログインしたときに自動で起動する" : "Windows の起動時に自動で起動する"}</span>
               <input
                 type="checkbox"
                 checked={draft.autostart}
@@ -338,7 +338,7 @@ function KeysSection({ draft, onChange }: { draft: Settings; onChange: (next: Se
         </div>
       ))}
       <small>
-        キーの欄を押してから、割り当てたいキーを押します（Esc でやめる）。Ctrl か Alt との組み合わせか、F1〜F12 が使えます。
+        {keyText("キーの欄を押してから、割り当てたいキーを押します（Esc でやめる）。Ctrl か Alt との組み合わせか、F1〜F12 が使えます。")}
       </small>
       <div className="settings-actions">
         <button type="button" onClick={() => onChange({ ...draft, hotkey: DEFAULT_HOTKEY, keybindings: {} })}>
@@ -396,7 +396,7 @@ function KeyRow({
     const next = comboFromEvent(e);
     if (!next) return; // a modifier on its own: wait for the key
     if (!isBindable(next)) {
-      setHint("Ctrl か Alt と組み合わせてください");
+      setHint(keyText("Ctrl か Alt と組み合わせてください"));
       return;
     }
     stop();

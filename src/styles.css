@@ -46,7 +46,7 @@
   --on-scratch: white;
 
   color-scheme: light;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "Hiragino Sans", sans-serif;
   font-size: 14px;
 }
 
@@ -1429,7 +1429,7 @@ body,
 }
 
 .cm-inline-code {
-  font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", monospace;
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "BIZ UDGothic", "Hiragino Sans", monospace;
   font-size: 0.9em;
   padding: 1px 4px;
   border-radius: 4px;
@@ -1438,7 +1438,7 @@ body,
 }
 
 .cm-line.cm-codeblock {
-  font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", monospace;
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "BIZ UDGothic", "Hiragino Sans", monospace;
   font-size: 12.5px;
   background: var(--code-bg);
   padding: 0 12px;
@@ -1467,7 +1467,7 @@ body,
 
 .cm-code-lang {
   color: var(--muted);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "Hiragino Sans", sans-serif;
   font-size: 10.5px;
   letter-spacing: 0.03em;
 }
@@ -1526,7 +1526,7 @@ body,
   position: absolute;
   top: 3px;
   right: 6px;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "Hiragino Sans", sans-serif;
   font-size: 11px;
   line-height: 1.4;
   padding: 1px 8px;
@@ -2040,7 +2040,7 @@ body,
 .tutorial-input {
   margin: 0;
   padding: 6px 8px;
-  font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", monospace;
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "BIZ UDGothic", "Hiragino Sans", monospace;
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -2134,7 +2134,7 @@ body,
 
 .cm-image-sizes button {
   font: inherit;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "Hiragino Sans", sans-serif;
   font-size: 11px;
   line-height: 1.4;
   padding: 1px 7px;
