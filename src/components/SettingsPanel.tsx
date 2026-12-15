@@ -409,7 +409,12 @@ function KeyRow({
       <button
         type="button"
         className={recording ? "settings-key settings-key-recording" : "settings-key"}
-        onClick={() => setRecording((r) => !r)}
+        onClick={(e) => {
+          // WebKit (macOS) doesn't focus a button on click, so its key
+          // presses would never reach onKeyDown. Already focused elsewhere.
+          e.currentTarget.focus();
+          setRecording((r) => !r);
+        }}
         onKeyDown={onKeyDown}
         onBlur={stop}
       >
